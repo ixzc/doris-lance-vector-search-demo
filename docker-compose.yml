@@ -57,12 +57,12 @@ services:
       - |
         set -e
         TARBALL=/prebuilt/news.lance.tar.gz
-        if [ ! -s "$TARBALL" ]; then
+        if [ ! -s "$$TARBALL" ]; then
           echo "dataset tarball not found locally, downloading from release..."
           wget -q "https://github.com/ixzc/doris-lance-vector-search-demo/releases/download/v1.0.0/news.lance.tar.gz" -O /tmp/news.lance.tar.gz
           TARBALL=/tmp/news.lance.tar.gz
         fi
-        tar -xzf "$TARBALL" -C /data/lance
+        tar -xzf "$$TARBALL" -C /data/lance
         cp /repo-sql/query_vectors.json /data/lance/query_vectors.json
         echo "prebuilt dataset installed"
     volumes:
