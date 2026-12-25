@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+assets/.raw/
+.DS_Store
+
+# Large binaries ship via GitHub Releases, not git.
+dataset/prebuilt/news.lance.tar.gz
+assets/terminal-demo.mp4
+assets/ui-demo.mp4

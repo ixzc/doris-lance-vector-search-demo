@@ -1,0 +1,120 @@
+services:
+  fe:
+    image: apache/doris:fe-4.2.0
+    container_name: doris-fe
+    hostname: fe
+    environment:
+      - FE_SERVERS=fe1:172.30.0.10:9010
+      - FE_ID=1
+    volumes:
+      - fe-meta:/opt/apache-doris/fe/doris-meta
+      - fe-log:/opt/apache-doris/fe/log
+      - lance-data:/data/lance
+    ports:
+      - "${FE_HTTP_PORT:-8030}:8030"   # FE HTTP
+      - "${FE_QUERY_PORT:-9030}:9030"  # MySQL protocol
+    networks:
+      doris-net:
+        ipv4_address: 172.30.0.10
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8030/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  be:
+    image: apache/doris:be-4.2.0
+    container_name: doris-be
+    hostname: be
+    environment:
+      - FE_SERVERS=fe1:172.30.0.10:9010
+      - BE_ADDR=172.30.0.11:9050
+    volumes:
+      - be-storage:/opt/apache-doris/be/storage
+      - be-log:/opt/apache-doris/be/log
+      - lance-data:/data/lance
+    depends_on:
+      fe:
+        condition: service_healthy
+    networks:
+      doris-net:
+        ipv4_address: 172.30.0.11
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8040/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Default path: unpack the prebuilt, pre-indexed dataset (no image build).
+  # Uses dataset/prebuilt/news.lance.tar.gz when present (local dev);
+  # otherwise downloads it once from the GitHub release.
+  dataset-installer:
+    image: alpine:3.21
+    container_name: lance-dataset-installer
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        TARBALL=/prebuilt/news.lance.tar.gz
+        if [ ! -s "$TARBALL" ]; then
+          echo "dataset tarball not found locally, downloading from release..."
+          wget -q "https://github.com/ixzc/doris-lance-vector-search-demo/releases/download/v1.0.0/news.lance.tar.gz" -O /tmp/news.lance.tar.gz
+          TARBALL=/tmp/news.lance.tar.gz
+        fi
+        tar -xzf "$TARBALL" -C /data/lance
+        cp /repo-sql/query_vectors.json /data/lance/query_vectors.json
+        echo "prebuilt dataset installed"
+    volumes:
+      - ./dataset/prebuilt:/prebuilt:ro
+      - ./sql:/repo-sql:ro
+      - lance-data:/data/lance
+    networks:
+      - doris-net
+
+  # Optional full rebuild from scratch (~15 min): docker compose --profile rebuild up dataset-builder
+  dataset-builder:
+    build: ./dataset
+    image: doris-lance-dataset-builder:latest
+    container_name: lance-dataset-builder
+    profiles: ["rebuild"]
+    environment:
+      - REBUILD=1
+      # Behind the GFW, run once with: HF_ENDPOINT=https://hf-mirror.com docker compose --profile rebuild up dataset-builder
+      - HF_ENDPOINT=${HF_ENDPOINT:-https://huggingface.co}
+    volumes:
+      - lance-data:/data/lance
+    networks:
+      - doris-net
+
+  demo-app:
+    build: ./app
+    image: doris-lance-demo-app:latest
+    container_name: lance-demo-app
+    environment:
+      - DORIS_HOST=172.30.0.10
+      - DORIS_PORT=9030
+      - DORIS_USER=root
+      - DORIS_PASSWORD=
+      - HF_ENDPOINT=${HF_ENDPOINT:-https://huggingface.co}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      be:
+        condition: service_healthy
+    networks:
+      - doris-net
+
+volumes:
+  fe-meta:
+  fe-log:
+  be-storage:
+  be-log:
+  lance-data:
+
+networks:
+  doris-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

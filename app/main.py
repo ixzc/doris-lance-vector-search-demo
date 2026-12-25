@@ -1,0 +1,146 @@
+"""Semantic search demo API: text -> embedding -> Doris vector_search()."""
+
+import os
+import time
+from contextlib import asynccontextmanager
+
+import mysql.connector
+from fastapi import FastAPI, Query
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sentence_transformers import SentenceTransformer
+
+DORIS_HOST = os.environ.get("DORIS_HOST", "localhost")
+DORIS_PORT = int(os.environ.get("DORIS_PORT", "9030"))
+DORIS_USER = os.environ.get("DORIS_USER", "root")
+DORIS_PASSWORD = os.environ.get("DORIS_PASSWORD", "")
+MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+
+model = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global model
+    model = SentenceTransformer(MODEL_NAME)
+    yield
+
+
+app = FastAPI(title="Doris + Lance Semantic Search", lifespan=lifespan)
+
+
+def doris_conn():
+    return mysql.connector.connect(
+        host=DORIS_HOST,
+        port=DORIS_PORT,
+        user=DORIS_USER,
+        password=DORIS_PASSWORD,
+        connection_timeout=10,
+    )
+
+
+def vector_literal(vec) -> str:
+    return "[" + ",".join(f"{float(x):.6f}" for x in vec) + "]"
+
+
+@app.get("/api/health")
+def health():
+    try:
+        conn = doris_conn()
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM lance_demo.`default`.news")
+        rows = cur.fetchone()[0]
+        conn.close()
+        return {"ok": True, "documents": rows}
+    except Exception as e:  # noqa: BLE001 - surface the cause in the demo UI
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=503)
+
+
+@app.get("/api/search")
+def search(
+    q: str = Query(..., min_length=1, max_length=500),
+    category: str | None = Query(None),
+    top_k: int = Query(10, ge=1, le=100),
+):
+    t0 = time.perf_counter()
+    vec = vector_literal(model.encode(q, normalize_embeddings=True))
+    embed_ms = (time.perf_counter() - t0) * 1000
+
+    filters = []
+    if category and category != "All":
+        safe = category.replace("'", "''")
+        filters.append(f"category = '{safe}'")
+    filter_clause = " AND ".join(filters)
+
+    params = [
+        '"table" = "lance_demo.`default`.news"',
+        '"column" = "embedding"',
+        f'"query_vector" = "{vec}"',
+        f'"top_k" = "{top_k}"',
+        '"metric" = "cosine"',
+        '"use_index" = "true"',
+    ]
+    if filter_clause:
+        params.append(f'"filter" = "{filter_clause}"')
+        params.append('"prefilter" = "true"')
+
+    sql = (
+        "SELECT id, title, category, _distance FROM vector_search("
+        + ", ".join(params)
+        + ") ORDER BY _distance ASC"
+    )
+
+    t1 = time.perf_counter()
+    conn = doris_conn()
+    cur = conn.cursor()
+    cur.execute(sql)
+    results = [
+        {"id": r[0], "title": r[1], "category": r[2], "distance": round(float(r[3]), 4)}
+        for r in cur.fetchall()
+    ]
+    conn.close()
+    search_ms = (time.perf_counter() - t1) * 1000
+
+    return {
+        "query": q,
+        "category": category or "All",
+        "embed_ms": round(embed_ms, 1),
+        "search_ms": round(search_ms, 1),
+        "count": len(results),
+        "results": results,
+    }
+
+
+@app.get("/api/fulltext")
+def fulltext(q: str = Query(..., min_length=1, max_length=200), top_k: int = Query(10, ge=1, le=100)):
+    safe = q.replace('"', '\\"')
+    sql = (
+        'SELECT id, title, category, _score FROM full_text_search('
+        '"table" = "lance_demo.`default`.news", '
+        '"column" = "description", '
+        f'"query" = "{safe}", '
+        f'"top_k" = "{top_k}") ORDER BY _score DESC'
+    )
+    t0 = time.perf_counter()
+    conn = doris_conn()
+    cur = conn.cursor()
+    cur.execute(sql)
+    results = [
+        {"id": r[0], "title": r[1], "category": r[2], "score": round(float(r[3]), 3)}
+        for r in cur.fetchall()
+    ]
+    conn.close()
+    return {
+        "query": q,
+        "search_ms": round((time.perf_counter() - t0) * 1000, 1),
+        "count": len(results),
+        "results": results,
+    }
+
+
+@app.get("/")
+def index():
+    return FileResponse("static/index.html")
+
+
+app.mount("/static", StaticFiles(directory="static"), name="static")

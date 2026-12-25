@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<style>
+  body { margin: 0; width: 1200px; height: 630px; background: #faf9f6;
+         font-family: "Helvetica Neue", Arial, sans-serif; }
+  .canvas { padding: 44px 52px; box-sizing: border-box; }
+  .title { font-size: 26px; font-weight: 700; color: #1a1e1c; letter-spacing: -0.01em; }
+  .subtitle { font-size: 14px; color: #4b5450; margin-top: 6px; margin-bottom: 26px; }
+  .row { display: flex; gap: 22px; align-items: stretch; }
+  .box { border: 1.5px solid #1a1e1c; background: #ffffff; border-radius: 10px;
+         padding: 16px 18px; box-sizing: border-box; }
+  .box h3 { margin: 0 0 6px; font-size: 17px; color: #1a1e1c; }
+  .box p { margin: 0; font-size: 12.5px; line-height: 1.45; color: #4b5450; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em;
+         color: #ffffff; background: #0d7a5f; border-radius: 4px; padding: 2px 7px; margin-right: 5px; }
+  .tag.gray { background: #6a7370; }
+  .arrow { align-self: center; font-size: 22px; color: #0d7a5f; font-weight: 700; }
+  .lower { margin-top: 22px; display: flex; gap: 22px; }
+  .lance { flex: 1; border: 1.5px dashed #0d7a5f; background: #e6f2ee; }
+  .mono { font-family: "SF Mono", Menlo, monospace; font-size: 11.5px; color: #095c48; }
+  .flow { margin-top: 20px; display: flex; gap: 10px; align-items: center; }
+  .step { flex: 1; text-align: center; font-size: 12px; color: #1a1e1c; font-weight: 600;
+          border: 1px solid #e3e1da; background: #fff; border-radius: 999px; padding: 8px 4px; }
+  .step span { color: #0d7a5f; }
+  .chev { color: #b6b3aa; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="title">Doris 4.2 × Lance — Distributed Vector Search</div>
+  <div class="subtitle">Query existing Lance datasets in place: ANN search, BM25, and OLAP analytics in one SQL statement.</div>
+  <div class="row">
+    <div class="box" style="flex: 1.15;">
+      <h3>Apache Doris FE</h3>
+      <p>Reads Lance namespace &amp; dataset metadata (lance-core 12.0.0), matches vector index by column + metric, plans scan tasks by <b>physical index segment</b>.</p>
+      <p class="mono" style="margin-top:8px;">CREATE CATALOG lance_demo …</p>
+    </div>
+    <div class="arrow">→</div>
+    <div class="box" style="flex: 1.35;">
+      <h3>Apache Doris BE × N</h3>
+      <p><span class="tag">vector_search()</span><span class="tag">full_text_search()</span><span class="tag gray">OLAP scan</span></p>
+      <p style="margin-top:6px;">Calls Lance via lance-c → Arrow → Doris blocks. ANN on indexed segments, flat search on uncovered fragments, global Top-K merge, then joins &amp; aggregation.</p>
+    </div>
+    <div class="arrow">→</div>
+    <div class="box" style="flex: 1;">
+      <h3>Your SQL</h3>
+      <p class="mono">SELECT id, title, _distance<br/>FROM vector_search(<br/>&nbsp;&nbsp;"table"="lance_demo.`default`.news",<br/>&nbsp;&nbsp;"top_k"="10", "metric"="cosine")</p>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="box lance">
+      <h3 style="color:#095c48;">Lance dataset (storage format 2.1 — read-only, in place)</h3>
+      <p><span class="tag">IVF_PQ / HNSW vector index</span><span class="tag">BTree scalar index</span><span class="tag">inverted FTS index</span></p>
+      <p style="margin-top:6px;">Local disk · file:// · s3:// · oss:// — built once by Lance tooling (pylance), reused directly by Doris. Same files stay open to the Lance ecosystem.</p>
+    </div>
+  </div>
+  <div class="flow">
+    <div class="step"><span>1</span> embed query</div><div class="chev">›</div>
+    <div class="step"><span>2</span> ANN / BM25 search</div><div class="chev">›</div>
+    <div class="step"><span>3</span> global Top-K merge</div><div class="chev">›</div>
+    <div class="step"><span>4</span> join · aggregate · sort</div><div class="chev">›</div>
+    <div class="step"><span>5</span> one result set</div>
+  </div>
+</div>
+</body>
+</html>
