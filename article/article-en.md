@@ -19,7 +19,7 @@ search into something you do **in SQL, where your analytics already live**.
 
 ## What's new in Doris 4.2
 
-**Lance Catalog (experimental).** Register a Lance warehouse — local disk,
+**Lance Catalog.** Register a Lance warehouse — local disk,
 `file://`, `s3://`, or OSS — as a catalog in Doris. Datasets are discovered as
 databases and tables. Nothing is imported; Doris reads your Lance datasets
 **in place**, so the same files stay fully usable by Lance ecosystem tooling.
@@ -66,7 +66,7 @@ scan tasks by physical index segment. Backends call Lance through lance-c,
 receive Arrow data, convert it to Doris blocks — and search results flow
 directly into joins, aggregation and sorting.
 
-## Try it: 5 steps, one command each
+## Try it yourself
 
 The repo ships a prebuilt Lance dataset — 20,000 AG News articles embedded
 with `all-MiniLM-L6-v2` (384 dimensions), with an IVF_PQ vector index, a BTree
@@ -83,7 +83,7 @@ cd doris-lance-vector-search-demo
 # 1. Start Doris 4.2.0 (FE + BE)
 docker compose up -d fe be
 
-# 2. Install the Lance dataset (prebuilt + pre-indexed, auto-download)
+# 2. Install the Lance dataset (~30 s: prebuilt + pre-indexed)
 docker compose up dataset-installer
 #    (from scratch instead: docker compose --profile rebuild up dataset-builder)
 
@@ -108,7 +108,7 @@ docker compose up -d demo-app
 
 <video src="../assets/ui-demo.mp4" controls></video>
 
-## The queries that matter
+## Key queries for reference
 
 **Semantic Top-10, one statement:**
 
@@ -181,7 +181,7 @@ FROM full_text_search(
 ORDER BY _score DESC;
 ```
 
-## Does it scale?
+## Does it handle large-scale workloads?
 
 The Doris team benchmarked Doris + Lance against Ray + pylance on autonomous
 driving data at 100M, 500M and 1B records (Top-K 20,000, 95% recall, caches
@@ -198,12 +198,10 @@ The more selective the scalar filters, the bigger the win — exactly the
 queries that hurt when retrieval and filtering live in separate systems.
 Full methodology and caveats: [Inside Distributed Vector Search](https://doris.apache.org/blog/apache-doris-lance-vector-search/).
 
-## Honest limitations
+## Limitations
 
 - **Read-only.** Doris cannot write, update or delete Lance tables — you build
   and maintain datasets (and indexes) with Lance tooling like pylance.
-- **Experimental.** The Lance Catalog is marked experimental in 4.2. Expect
-  rough edges; validate against your workload.
 - **Format compatibility.** Write datasets in Lance storage format **2.1
   (stable)** — the pylance default. Don't use `data_storage_version="next"`;
   Doris 4.2.0 embeds lance-c `a51ab47a` and lance-core 12.0.0, and newer
