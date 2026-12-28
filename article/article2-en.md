@@ -9,9 +9,9 @@
 Repo: <https://github.com/ixzc/doris-lance-vector-search-demo> (`git pull` if
 you cloned it after part 1)
 
-## Two failure modes you already know
+## Two failure modes of single-channel search
 
-Anyone who has shipped retrieval for RAG has hit both of these:
+Anyone who has shipped retrieval for RAG has run into both of these:
 
 - **Semantic search misses the obvious.** A user types a product name, a
   ticket number, an exact term — and the embedding model returns things that
@@ -41,7 +41,7 @@ types on the same table:
 | news | embedding_idx   | embedding   | IVF_PQ   |   <- vector channel
 ```
 
-So the entire demo below is SQL. No new infrastructure.
+So the entire demo below is plain SQL — no new components involved.
 
 ## The demo query: "smartphone sales growth"
 
@@ -172,11 +172,11 @@ neighbors. Filters, fusion, and payloads in one round trip.
 True — the [Lance Catalog docs](https://doris.apache.org/docs/4.x/lakehouse/catalogs/lance-catalog/)
 list hybrid search as not supported. Read that as: there is no built-in
 `hybrid_search()` function that picks a fusion policy for you. What 4.2 does
-provide is both search primitives as composable SQL table functions — and SQL
+provide is both search primitives as composable SQL table functions, and SQL
 is itself the fusion layer. RRF today, weighted scores tomorrow
 (`0.7 * (1 - _distance) + 0.3 * normalized_bm25`), per-channel filters,
-different `top_k` per channel: all of that is yours to write, not ours to
-hard-code.
+different `top_k` per channel — all of it lives in your SQL, no engine
+changes required.
 
 ## Try it
 
@@ -197,10 +197,11 @@ channels ranked it:
 
 ## Closing
 
-Hybrid search used to be an integration project: two engines, two APIs, and a
-merge function you maintain forever. On Doris 4.2 × Lance it's a `WITH` clause.
-The value isn't the algorithm — RRF is fifty lines of SQL — it's that both
-indexes sit on the same files, in the same engine, behind one `ORDER BY`.
+Hybrid search used to be an integration project: two engines, two APIs, and
+application-side merge logic that only your team understands. On Doris 4.2 ×
+Lance it's a `WITH` clause. RRF itself is a few lines of arithmetic; the real
+saving is that both indexes sit on the same files, in the same engine, behind
+one `ORDER BY`.
 
 ---
 
