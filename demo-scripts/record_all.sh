@@ -14,5 +14,8 @@ vhs demo-scripts/terminal.tape
 echo "==> recording web UI demo (playwright)"
 python3 demo-scripts/record_ui.py "${APP_URL:-http://localhost:8080}"
 
+echo "==> recording hybrid search demo (playwright)"
+python3 demo-scripts/record_hybrid.py "${APP_URL:-http://localhost:8080}"
+
 echo "==> done:"
 ls -lh assets/*.mp4 assets/*.gif 2>/dev/null || true

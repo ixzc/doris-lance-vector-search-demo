@@ -22,7 +22,7 @@ cd doris-lance-vector-search-demo
 |---|---|
 | `docker-compose.yml` | Doris 4.2.0 FE + BE, dataset builder, search web app |
 | `dataset/` | Builds the Lance dataset: AG News → MiniLM embeddings → Lance 2.1 + IVF_PQ + scalar + FTS indexes |
-| `sql/` | `01_create_catalog.sql` registers the Lance warehouse; `02_demo_queries.sql` is the full demo script |
+| `sql/` | `01_create_catalog.sql` registers the Lance warehouse; `02_demo_queries.sql` is the full demo script; `03_hybrid_search.sql` fuses vector + BM25 with RRF |
 | `app/` | FastAPI + web UI: type a sentence, get `vector_search()` results with latency |
 | `demo-scripts/` | Automated video recording (VHS for the terminal, Playwright for the UI) |
 
@@ -78,6 +78,16 @@ Highlights of `sql/02_demo_queries.sql`:
 5. `full_text_search()` — BM25 over the same Lance dataset
 6. Phrase query — FTS index with token positions
 7. Plain OLAP scan against the Lance dataset — column pruning + pushdown
+
+**Part 2 — hybrid search** (vector + BM25 fused with RRF in one statement):
+
+```bash
+python3 demo-scripts/render_queries.py sql/03_hybrid_search.sql | mysql -h127.0.0.1 -P9030 -uroot -t
+```
+
+🎬 [Hybrid demo video](https://github.com/ixzc/doris-lance-vector-search-demo/releases/download/v1.0.0/hybrid-demo.mp4) —
+same query through Semantic → BM25 → Hybrid. The UI toggle shows which channel
+ranked each hit.
 
 **5. Open the web UI** (first start builds the app image — one-time ~5–10 min
 for the CPU torch + embedding model download):

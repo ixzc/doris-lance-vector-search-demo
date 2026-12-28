@@ -138,6 +138,89 @@ def fulltext(q: str = Query(..., min_length=1, max_length=200), top_k: int = Que
     }
 
 
+@app.get("/api/hybrid")
+def hybrid(
+    q: str = Query(..., min_length=1, max_length=500),
+    category: str | None = Query(None),
+    top_k: int = Query(10, ge=1, le=100),
+    rrf_k: int = Query(60, ge=1, le=1000),
+):
+    """RRF fusion of vector_search() and full_text_search() in one statement."""
+    t0 = time.perf_counter()
+    vec = vector_literal(model.encode(q, normalize_embeddings=True))
+    embed_ms = (time.perf_counter() - t0) * 1000
+
+    v_params = [
+        '"table" = "lance_demo.`default`.news"',
+        '"column" = "embedding"',
+        f'"query_vector" = "{vec}"',
+        '"top_k" = "50"',
+        '"metric" = "cosine"',
+    ]
+    if category and category != "All":
+        safe = category.replace("'", "''")
+        v_params.append(f'"filter" = "category = \'{safe}\'"')
+        v_params.append('"prefilter" = "true"')
+
+    safe_q = q.replace('"', '\\"')
+    t_params = [
+        '"table" = "lance_demo.`default`.news"',
+        '"column" = "description"',
+        f'"query" = "{safe_q}"',
+        '"top_k" = "50"',
+    ]
+
+    sql = f"""
+    WITH v AS (
+        SELECT id, ROW_NUMBER() OVER (ORDER BY _distance ASC) AS v_rank
+        FROM vector_search({", ".join(v_params)})
+    ),
+    t AS (
+        SELECT id, ROW_NUMBER() OVER (ORDER BY _score DESC) AS t_rank
+        FROM full_text_search({", ".join(t_params)})
+    ),
+    fused AS (
+        SELECT COALESCE(v.id, t.id) AS id,
+               COALESCE(1.0 / ({rrf_k} + v_rank), 0) + COALESCE(1.0 / ({rrf_k} + t_rank), 0) AS rrf,
+               v_rank, t_rank
+        FROM v FULL OUTER JOIN t ON v.id = t.id
+    )
+    SELECT n.id, n.title, n.category, f.rrf, f.v_rank, f.t_rank
+    FROM fused f
+    JOIN lance_demo.`default`.news n ON n.id = f.id
+    {f"WHERE n.category = '{category}'" if category and category != "All" else ""}
+    ORDER BY f.rrf DESC
+    LIMIT {top_k}
+    """
+
+    t1 = time.perf_counter()
+    conn = doris_conn()
+    cur = conn.cursor()
+    cur.execute(sql)
+    results = [
+        {
+            "id": r[0],
+            "title": r[1],
+            "category": r[2],
+            "rrf": round(float(r[3]), 5),
+            "v_rank": r[4],
+            "t_rank": r[5],
+        }
+        for r in cur.fetchall()
+    ]
+    conn.close()
+
+    return {
+        "query": q,
+        "category": category or "All",
+        "rrf_k": rrf_k,
+        "embed_ms": round(embed_ms, 1),
+        "search_ms": round((time.perf_counter() - t1) * 1000, 1),
+        "count": len(results),
+        "results": results,
+    }
+
+
 @app.get("/")
 def index():
     return FileResponse("static/index.html")

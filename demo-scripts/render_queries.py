@@ -11,7 +11,8 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sql = (ROOT / "sql" / "02_demo_queries.sql").read_text()
+target = sys.argv[1] if len(sys.argv) > 1 else "sql/02_demo_queries.sql"
+sql = (ROOT / target).read_text()
 vectors = json.loads((ROOT / "sql" / "query_vectors.json").read_text())
 
 for key, vec in vectors.items():

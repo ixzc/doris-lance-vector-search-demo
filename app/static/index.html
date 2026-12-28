@@ -172,6 +172,12 @@
   .bar { margin-top: 6px; width: 96px; height: 3px; background: var(--rule); }
   .bar i { display: block; height: 100%; background: var(--accent); }
 
+  .chan { display: inline-block; margin-top: 6px; margin-right: 5px;
+          font-family: "JetBrains Mono", monospace; font-size: 10px;
+          padding: 1px 7px; border-radius: 3px; border: 1px solid var(--rule); color: var(--ink-faint); }
+  .chan.v { color: var(--accent-deep); border-color: var(--accent); background: var(--accent-wash); }
+  .chan.t { color: var(--gold); border-color: var(--gold); }
+
   .empty, .error {
     padding: 64px 0; text-align: center;
     font-family: "Fraunces", serif; font-style: italic; font-size: 18px; color: var(--ink-faint);
@@ -228,6 +234,7 @@
       <div class="mode">
         <button class="on" data-mode="semantic">Semantic</button>
         <button data-mode="bm25">BM25</button>
+        <button data-mode="hybrid">Hybrid</button>
       </div>
     </div>
   </section>
@@ -277,7 +284,9 @@
     try {
       const url = mode === "semantic"
         ? `/api/search?q=${encodeURIComponent(query)}&category=${encodeURIComponent(cat)}&top_k=10`
-        : `/api/fulltext?q=${encodeURIComponent(query)}&top_k=10`;
+        : mode === "bm25"
+        ? `/api/fulltext?q=${encodeURIComponent(query)}&top_k=10`
+        : `/api/hybrid?q=${encodeURIComponent(query)}&category=${encodeURIComponent(cat)}&top_k=10`;
       const r = await fetch(url);
       const d = await r.json();
       if (!r.ok) throw new Error(d.detail || d.error || "query failed");
@@ -292,21 +301,28 @@
       out.innerHTML = '<div class="empty">No matches — try a broader query.</div>';
       return;
     }
-    const timing = mode === "semantic"
-      ? `embed ${d.embed_ms} ms · Doris ${d.search_ms} ms`
-      : `Doris ${d.search_ms} ms`;
-    const scores = d.results.map(r => mode === "semantic" ? 1 - r.distance : r.score);
+    const timing = mode === "bm25"
+      ? `Doris ${d.search_ms} ms`
+      : `embed ${d.embed_ms} ms · Doris ${d.search_ms} ms`;
+    const scores = d.results.map(r => mode === "semantic" ? 1 - r.distance : mode === "bm25" ? r.score : r.rrf);
     const max = Math.max(...scores, 1e-9);
     const rows = d.results.map((r, i) => {
-      const v = mode === "semantic" ? (1 - r.distance) : r.score;
-      const num = mode === "semantic" ? (1 - r.distance).toFixed(4) : r.score.toFixed(2);
-      const lbl = mode === "semantic" ? "similarity" : "bm25";
+      const v = scores[i];
+      const num = mode === "semantic" ? (1 - r.distance).toFixed(4)
+                : mode === "bm25" ? r.score.toFixed(2) : r.rrf.toFixed(5);
+      const lbl = mode === "semantic" ? "similarity" : mode === "bm25" ? "bm25" : "rrf";
+      const badges = mode === "hybrid" ? `
+          <div>
+            <span class="chan ${r.v_rank ? "v" : ""}">${r.v_rank ? "vector #" + r.v_rank : "— vector"}</span>
+            <span class="chan ${r.t_rank ? "t" : ""}">${r.t_rank ? "bm25 #" + r.t_rank : "— bm25"}</span>
+          </div>` : "";
       return `
       <article class="hit" style="animation-delay:${i * 45}ms">
         <div class="rank">${String(i + 1).padStart(2, "0")}</div>
         <div>
           <h2>${r.title}</h2>
           <span class="cat">${r.category}</span>
+          ${badges}
         </div>
         <div class="score">
           <div class="num">${num}</div>
