@@ -151,6 +151,36 @@ Vector-only ranks the spectator-safety piece 8th; BM25-only ranks it 4th;
 fusion splits the difference — a compromise ranking instead of an arbitrary
 channel choice.
 
+## Quality check: 6 fixed queries, human-labeled
+
+Hand-picked examples are easy to cherry-pick, so the demo fixes a 6-query set,
+runs all three modes, and scores Top-10 against human relevance labels (rules
+and labels in `demo-scripts/recall_check.py` — reproducible):
+
+| query | semantic P@10 | bm25 P@10 | hybrid P@10 |
+|---|---|---|---|
+| smartphone sales growth | 1.00 | 0.10 | 0.20 |
+| NASA shuttle launch | 0.70 | 1.00 | 1.00 |
+| stock market rally and corporate earnings | 0.90 | 1.00 | 1.00 |
+| climate change summit | 0.90 | 1.00 | 1.00 |
+| football championship final | 1.00 | 0.40 | 0.60 |
+| hurricane damage insurance claims | 0.80 | 0.70 | 0.80 |
+| **average** | **0.88** | **0.70** | **0.77** |
+
+Read the table honestly:
+
+- BM25 collapses twice — vocabulary mismatch (0.10) and term ambiguity
+  ("football final" pulls in tennis and golf, 0.40). Hybrid rescues both from
+  the cliff.
+- But fusion is not a free win. On "smartphone", the semantic channel was
+  perfect alone and got diluted to 0.20 by mediocre double-channel hits. RRF
+  rewards documents present in **both** lists; a document that tops one
+  channel and misses the other gets pushed down.
+- So fusion is a hedge, not a strategy by itself: it bounds your worst case
+  and taxes your best case. Whether to tilt the weights toward one channel
+  depends on your query distribution — which is exactly why having the fusion
+  written in SQL matters: weights, k, and filters are your variables.
+
 ## Add a business filter, still one statement
 
 The vector channel supports `prefilter` (scalar predicate *before* candidate
@@ -179,6 +209,8 @@ different `top_k` per channel — all of it lives in your SQL, no engine
 changes required.
 
 ## Try it
+
+Same prerequisites as part 1 (Docker with ≥ 8 GB memory, `mysql` client, python3). If you already ran part 1, the only addition is one SQL file — minutes to finish. No accounts, no cost.
 
 ```bash
 git clone https://github.com/ixzc/doris-lance-vector-search-demo.git   # or git pull

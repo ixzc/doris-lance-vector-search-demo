@@ -104,12 +104,9 @@ LIMIT 10;
 
 三个值得注意的点：
 
-1. **两个通道都是走 Lance 真实索引的 Top-K 扫描**——IVF_PQ 向量索引 +
-   倒排 FTS 索引，按索引段分布式执行（证据见第 1 篇的 `EXPLAIN`）。
-2. **融合就是一次按文档 ID 的 `FULL OUTER JOIN`**。每条命中的分通道排名
-   （`v_rank`、`t_rank`）都在结果里——融合过程可检查，不是黑盒。
-3. **回填 `title`/`category` 的 JOIN** 吃 Lance 两阶段读取的红利：载荷列
-   只对最终 Top-K 拉取。
+1. **两个通道都是走 Lance 真实索引的 Top-K 扫描**——IVF_PQ 向量索引 +倒排 FTS 索引，按索引段分布式执行（证据见第 1 篇的 `EXPLAIN`）。
+2. **融合就是一次按文档 ID 的 `FULL OUTER JOIN`**。每条命中的分通道排名（`v_rank`、`t_rank`）都在结果里——融合过程可检查，不是黑盒。
+3. **回填 `title`/`category` 的 JOIN** 吃 Lance 两阶段读取的红利：载荷列只对最终 Top-K 拉取。
 
 ## 另一种情况：两个通道本来就很一致
 
@@ -123,6 +120,26 @@ LIMIT 10;
 ```
 
 纯向量把观众风险那条排第 8，纯 BM25 排第 4，融合取折中，而且这个折中由两个榜单共同支撑。
+
+## 质量对照：6 条固定查询的人工评价
+
+光看精心挑选的单条案例容易自嗨，所以 demo 里固定了 6 条查询，三种模式各跑 Top-10，逐条人工标注相关性（标注规则和标签都在 `demo-scripts/recall_check.py` 里，可复验）：
+
+| 查询 | 语义 P@10 | BM25 P@10 | 混合 P@10 |
+|---|---|---|---|
+| smartphone sales growth | 1.00 | 0.10 | 0.20 |
+| NASA shuttle launch | 0.70 | 1.00 | 1.00 |
+| stock market rally and corporate earnings | 0.90 | 1.00 | 1.00 |
+| climate change summit | 0.90 | 1.00 | 1.00 |
+| football championship final | 1.00 | 0.40 | 0.60 |
+| hurricane damage insurance claims | 0.80 | 0.70 | 0.80 |
+| **平均** | **0.88** | **0.70** | **0.77** |
+
+这张表要读得诚实一点：
+
+- BM25 有两个明显的塌方点——词汇错位（0.10）和词义混淆（"football final" 混入网球、高尔夫，0.40）。这两个点混合检索都把它们从悬崖边拉回来了。
+- 但混合检索不是免费的午餐。"smartphone" 那条语义通道本来满分，融合后被 BM25 通道带进来的平庸项稀释到 0.20。RRF 奖励的是**两边都出现**的文档，一边满分一边缺席的文档排名会被压下去。
+- 所以融合是一种对冲，不是必胜策略：它保证你不会遇到最坏情况，代价是最好情况会被打折。权重要不要向某个通道倾斜，取决于你的查询分布——这正是 SQL 写融合逻辑的好处，权重、k 值、过滤条件都是自己可控的变量。
 
 ## 加业务过滤，依然一条语句
 
@@ -142,6 +159,8 @@ LIMIT 10;
 
 ## 动手试试
 
+前置条件和第 1 篇相同（Docker ≥8GB 内存、mysql 客户端、python3）；已跑过第 1 篇的话，增量只有一条 SQL 文件，几分钟内跑完；零账号零费用。
+
 ```bash
 git clone https://github.com/ixzc/doris-lance-vector-search-demo.git   # 或 git pull
 cd doris-lance-vector-search-demo
@@ -151,9 +170,7 @@ mysql -h127.0.0.1 -P9030 -uroot -t < sql/01_create_catalog.sql
 python3 demo-scripts/render_queries.py sql/03_hybrid_search.sql | mysql -h127.0.0.1 -P9030 -uroot -t
 ```
 
-Web 界面（`docker compose up -d demo-app` 后访问 http://localhost:8080 ）
-在 Semantic / BM25 旁边新增了 **Hybrid** 开关——每条结果会标出它来自
-哪个通道、各排第几：
+Web 界面（`docker compose up -d demo-app` 后访问 http://localhost:8080 ）在 Semantic / BM25 旁边新增了 **Hybrid** 开关——每条结果会标出它来自哪个通道、各排第几：
 
 <video src="../assets/hybrid-demo.mp4" controls></video>
 

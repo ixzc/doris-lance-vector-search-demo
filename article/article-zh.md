@@ -33,7 +33,7 @@ Apache Doris 4.2 换了个思路：集成 **Lance**（面向多模态 AI 数据�
 
 仓库自带一份预构建的 Lance 数据集——2 万条 AG News 新闻用`all-MiniLM-L6-v2`（384 维）嵌入，带 IVF_PQ 向量索引、BTree 标量索引和倒排 FTS 索引——你查到的结果和视频里逐字节一致。（想从零重建：`docker compose --profile rebuild up dataset-builder`。）
 
-**前置条件：** Docker + Compose v2，约 6 GB 内存，一个 `mysql` 客户端。
+**前置条件：** Docker + Compose v2（建议 Docker 分配 ≥8GB 内存、约 12GB 磁盘），一个 `mysql` 客户端和 python3。从零到首个结果约 10–15 分钟（镜像拉取为主）；数据集 20,000 条——验证功能与检索质量，性能数字以官方 10 亿行 benchmark 为准；零账号零费用。
 
 ```bash
 # 0. 拉取 demo

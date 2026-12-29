@@ -139,6 +139,19 @@
   }
   .meta-line .ms { color: var(--accent-deep); }
   .verdict { font-family: "Fraunces", serif; font-style: italic; font-size: 15px; color: var(--ink-soft); }
+  details.sqlbox { margin: 10px 2px 0; }
+  details.sqlbox summary {
+    cursor: pointer; font-family: "JetBrains Mono", monospace; font-size: 11px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint);
+  }
+  details.sqlbox summary:hover { color: var(--accent-deep); }
+  details.sqlbox pre {
+    margin-top: 8px; padding: 14px 16px; background: #fff;
+    border: 1px solid var(--rule); border-radius: 6px;
+    font-family: "JetBrains Mono", monospace; font-size: 11.5px; line-height: 1.6;
+    color: var(--ink-soft); white-space: pre-wrap; word-break: break-all;
+    max-height: 220px; overflow: auto;
+  }
 
   article.hit {
     display: grid;
@@ -332,11 +345,16 @@
       </article>`;
     }).join("");
     const scope = d.category && d.category !== "All" ? ` in <b>${d.category}</b>` : "";
+    const sqlbox = d.sql ? `
+      <details class="sqlbox">
+        <summary>View SQL (executed on Doris)</summary>
+        <pre>${d.sql.replace(/</g, "&lt;")}</pre>
+      </details>` : "";
     out.innerHTML = `
       <div class="meta-line">
         <span class="verdict">Top ${d.count} of 20,000 articles${scope} for “${d.query}”</span>
         <span class="ms">${timing}</span>
-      </div>${rows}`;
+      </div>${sqlbox}${rows}`;
   }
 </script>
 </body>

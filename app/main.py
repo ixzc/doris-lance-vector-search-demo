@@ -43,6 +43,14 @@ def vector_literal(vec) -> str:
     return "[" + ",".join(f"{float(x):.6f}" for x in vec) + "]"
 
 
+def display_sql(sql: str, vec: str | None = None) -> str:
+    """SQL shown in the UI 'View SQL' panel: full statement, vector truncated."""
+    if vec:
+        head = ",".join(vec[1:-1].split(",")[:6])
+        sql = sql.replace(vec, f"[{head}, …  # 384 dims]")
+    return " ".join(sql.split())
+
+
 @app.get("/api/health")
 def health():
     try:
@@ -108,6 +116,7 @@ def search(
         "search_ms": round(search_ms, 1),
         "count": len(results),
         "results": results,
+        "sql": display_sql(sql, vec),
     }
 
 
@@ -135,6 +144,7 @@ def fulltext(q: str = Query(..., min_length=1, max_length=200), top_k: int = Que
         "search_ms": round((time.perf_counter() - t0) * 1000, 1),
         "count": len(results),
         "results": results,
+        "sql": display_sql(sql),
     }
 
 
@@ -218,6 +228,7 @@ def hybrid(
         "search_ms": round((time.perf_counter() - t1) * 1000, 1),
         "count": len(results),
         "results": results,
+        "sql": display_sql(sql, vec),
     }
 
 

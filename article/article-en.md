@@ -73,7 +73,7 @@ with `all-MiniLM-L6-v2` (384 dimensions), with an IVF_PQ vector index, a BTree
 scalar index and an inverted FTS index — so what you query is byte-for-byte
 what the videos show. (Rebuild from scratch: `docker compose --profile rebuild up dataset-builder`.)
 
-**Prerequisites:** Docker with Compose v2, ~6 GB RAM, a `mysql` client.
+**Prerequisites:** Docker with Compose v2 (≥ 8 GB Docker memory, ~12 GB disk), a `mysql` client and python3. From zero to first result: ~10–15 min (mostly image pulls). The 20,000-row dataset verifies functionality and search quality — performance claims belong to the official 1B-row benchmark. No accounts, no cost.
 
 ```bash
 # 0. Get the demo
